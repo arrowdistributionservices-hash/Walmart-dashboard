@@ -1,8 +1,8 @@
 import "./globals.css";
 
 export const metadata = {
-  title: "Walmart vs Sellerboard Reconciliation",
-  description: "Live reconciliation dashboard for Kyle's Walmart account",
+  title: "Walmart Profit Dashboard | Arrow Distribution",
+  description: "Walmart sales and profit by client, live from the Walmart Marketplace API",
 };
 
 export default function RootLayout({ children }) {

@@ -3,7 +3,9 @@
 import { useState, useEffect, useCallback } from "react";
 
 function fmt(n) {
-  return `$${(n ?? 0).toFixed(2)}`;
+  const v = n ?? 0;
+  const s = Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return v < 0 ? `-$${s}` : `$${s}`;
 }
 
 function pct(n) {
@@ -120,445 +122,451 @@ export default function Dashboard() {
         });
       });
 
-  return (
-    <div className="page">
-      <div className="header">
-        <div>
-          <h1>Walmart Sales &amp; Profit</h1>
-          <p>
-            Live from the Walmart Marketplace API. Profit is calculated from each client's Avg cost
-            per item in the Overage dashboard (their Profit Analysis sheet), after Walmart's fees and commission.
-          </p>
-          {data?.settledThroughDate !== undefined && (
-            <p className="meta-note" style={{ marginTop: 4 }}>
-              Note: Walmart publishes fee/commission data roughly every 2 weeks.
-              {data?.settledThroughDate
-                ? ` Fee data is settled through ${data.settledThroughDate} - rows/orders marked with * are
-                after that; their fees/incentives are estimated from each SKU's recent settlements
-                until Walmart's real numbers post.`
-                : " Rows/orders marked with * have fee data that isn't published yet - fees/incentives shown are estimated from historical trends, not final."}
-            </p>
-          )}
-        </div>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-        </div>
-      </div>
+  const grandMarginPct =
+    allData && allData.grandTotals.walmartTotal ? (allData.grandTotals.profit / allData.grandTotals.walmartTotal) * 100 : null;
 
-      {/* --- Global overview: total across every account --- */}
-      <div className="section-title">
-        Global Overview
-        {allLoading && <span className="meta-note">refreshing...</span>}
-      </div>
-      <div className="cards" style={{ marginBottom: 8 }}>
-        <div className="card" style={{ gridColumn: "span 2", borderColor: "var(--accent)" }}>
-          <div className="label">Total Profit - All Accounts</div>
-          <div className={`value ${(allData?.grandTotals?.profit ?? 0) < 0 ? "bad" : "good"}`} style={{ fontSize: 28 }}>
-            {allData ? fmt(allData.grandTotals.profit) : "-"}
+  return (
+    <>
+      <header className="gnav">
+        <div className="gnav-inner">
+          <a href="#overview" className="gnav-brand" aria-label="Arrow Distribution, Walmart Profit dashboard home">
+            <img src="/arrow-logo.png" alt="Arrow Distribution" className="gnav-logo" />
+            <span className="gnav-divider" aria-hidden="true" />
+            <span>Walmart Profit</span>
+          </a>
+          <nav className="gnav-links">
+            <a href="#overview">Overview</a>
+            <a href="#detail">Account detail</a>
+            <a href="#daily">Daily</a>
+            <a href="#orders">Orders</a>
+          </nav>
+          <div className="gnav-status">
+            {data?.settledThroughDate && <span>Fees settled through {data.settledThroughDate}</span>}
+            {(loading || allLoading) && <span className="pill-warn">Refreshing</span>}
           </div>
         </div>
-        <div className="card">
-          <div className="label">Total Revenue - All Accounts</div>
-          <div className="value">{allData ? fmt(allData.grandTotals.walmartTotal) : "-"}</div>
-        </div>
-        <div className="card">
-          <div className="label">Total Item Cost - All Accounts</div>
-          <div className="value">{allData ? fmt(allData.grandTotals.itemCost) : "-"}</div>
-        </div>
-      </div>
+      </header>
 
-      {/* --- Account selector, one tile per client, doubles as net-profit-per-client view --- */}
-      <div className="account-grid">
-        {accounts.map((acct) => {
-          const acctData = allData?.accounts?.find((a) => a.accountId === acct.id);
-          const profit = acctData?.totals?.profit;
-          return (
-            <button
-              key={acct.id}
-              className={`account-tile ${activeAccount === acct.id ? "active" : ""} ${!acct.configured ? "not-configured" : ""}`}
-              onClick={() => {
-                setActiveAccount(acct.id);
-                setOrderSearch("");
-              }}
-              title={!acct.configured ? "Walmart API credentials not yet added for this account" : ""}
-            >
-              <div className="account-tile-name">{acct.name}</div>
-              {!acct.configured ? (
-                <div className="account-tile-status">Not connected</div>
-              ) : (
-                <div className={`account-tile-profit ${profit < 0 ? "bad" : "good"}`}>
-                  {profit !== undefined && profit !== null ? fmt(profit) : "..."}
-                </div>
-              )}
+      {/* --- Global overview: total across every account --- */}
+      <section id="overview" className="gsection">
+        <div>
+          <div className="page-head">
+            <h1>Overview</h1>
+            <div className="controls push" style={{ marginLeft: "auto" }}>
+              <label className="date-range">
+                From <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+              </label>
+              <label className="date-range">
+                To <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
+              </label>
+            </div>
+          </div>
+          <p className="page-sub">
+            Live from the Walmart Marketplace API. Profit uses each client's Avg cost per item from the Overage
+            dashboard (their Profit Analysis sheet), after Walmart's fees and commission.
+          </p>
+        </div>
+
+        <div className="kpis">
+          <div className="kpi hero">
+            <div className="kpi-label">Total profit, all accounts</div>
+            <div className={`kpi-value ${(allData?.grandTotals?.profit ?? 0) < 0 ? "bad" : ""}`}>
+              {allData ? fmt(allData.grandTotals.profit) : "-"}
+            </div>
+            <div className="kpi-sub">{grandMarginPct !== null ? `${pct(grandMarginPct)} of revenue` : allLoading ? "Loading..." : ""}</div>
+          </div>
+          <div className="kpi">
+            <div className="kpi-label">Total revenue, all accounts</div>
+            <div className="kpi-value">{allData ? fmt(allData.grandTotals.walmartTotal) : "-"}</div>
+          </div>
+          <div className="kpi">
+            <div className="kpi-label">Total item cost, all accounts</div>
+            <div className="kpi-value">{allData ? fmt(allData.grandTotals.itemCost) : "-"}</div>
+          </div>
+        </div>
+
+        {/* --- Account selector, one tile per client, doubles as net-profit-per-client view --- */}
+        <div>
+          <div className="section-head">
+            <h2>Profit by client</h2>
+            <span className="meta-note">Pick a client to see their detail</span>
+          </div>
+          <div className="account-grid">
+            {accounts.map((acct) => {
+              const acctData = allData?.accounts?.find((a) => a.accountId === acct.id);
+              const profit = acctData?.totals?.profit;
+              return (
+                <button
+                  key={acct.id}
+                  className={`account-tile ${activeAccount === acct.id ? "active" : ""} ${!acct.configured ? "not-configured" : ""}`}
+                  aria-pressed={activeAccount === acct.id}
+                  onClick={() => {
+                    setActiveAccount(acct.id);
+                    setOrderSearch("");
+                  }}
+                  title={!acct.configured ? "Walmart API credentials not yet added for this account" : ""}
+                >
+                  <div className="account-tile-name">{acct.name}</div>
+                  {!acct.configured ? (
+                    <div className="account-tile-status">Not connected</div>
+                  ) : (
+                    <div className={`account-tile-profit ${profit < 0 ? "bad" : ""}`}>
+                      {profit !== undefined && profit !== null ? fmt(profit) : "..."}
+                    </div>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      <section id="detail" className="gsection">
+        <div className="page-head">
+          <h1>{activeAccountMeta?.name || "Account"}</h1>
+          <span className="account-tag">Account detail</span>
+          <div className="controls push" style={{ marginLeft: "auto" }}>
+            <button className="btn" onClick={loadData} disabled={loading}>
+              {loading ? "Refreshing..." : "Refresh Walmart data"}
             </button>
-          );
-        })}
-      </div>
+          </div>
+        </div>
 
-      <div className="section-title" style={{ marginTop: 32 }}>
-        {activeAccountMeta?.name || "Account"} - Detail
-      </div>
-
-      <div className="controls">
-        <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
-        <span style={{ color: "var(--text-dim)" }}>to</span>
-        <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
-        <button onClick={loadData} disabled={loading}>
-          {loading ? "Refreshing..." : "Refresh Walmart Data"}
-        </button>
-
-        <span style={{ width: 1, alignSelf: "stretch", background: "var(--border)" }} />
-
-        <a className="secondary-link" href={`/api/export?account=${activeAccount}&format=csv&start=${startDate}&end=${endDate}`}>
-          Download CSV
-        </a>
-        <a className="secondary-link" href={`/api/export?account=${activeAccount}&format=xlsx&start=${startDate}&end=${endDate}`}>
-          Download Excel
-        </a>
-        <a className="secondary-link" href={`/api/export?account=all&format=csv&start=${startDate}&end=${endDate}`}>
-          Download CSV (all accounts)
-        </a>
-        <a className="secondary-link" href={`/api/export?account=all&format=xlsx&start=${startDate}&end=${endDate}`}>
-          Download Excel (all accounts)
-        </a>
+        <div className="controls">
+          <a className="btn-ghost" href={`/api/export?account=${activeAccount}&format=csv&start=${startDate}&end=${endDate}`}>
+            Download CSV
+          </a>
+          <a className="btn-ghost" href={`/api/export?account=${activeAccount}&format=xlsx&start=${startDate}&end=${endDate}`}>
+            Download Excel
+          </a>
+          <a className="btn-ghost" href={`/api/export?account=all&format=csv&start=${startDate}&end=${endDate}`}>
+            CSV, all accounts
+          </a>
+          <a className="btn-ghost" href={`/api/export?account=all&format=xlsx&start=${startDate}&end=${endDate}`}>
+            Excel, all accounts
+          </a>
+        </div>
 
         {data?.costSource && !data.costSource.error && (
-          <span className="meta-note">
+          <p className="meta-note" style={{ margin: 0 }}>
             Item costs: Avg cost from{" "}
             <a href={data.costSource.sheetUrl} target="_blank" rel="noreferrer">
               {data.costSource.client}'s Profit Analysis sheet
             </a>{" "}
             via the Overage dashboard ({data.costSource.itemCount} items, read{" "}
             {new Date(data.costSource.generatedAt).toLocaleString()}). Cronus Zen uses its latest tab's cost.
-          </span>
-        )}
-      </div>
-
-      {error && <div className="error-banner">{error}</div>}
-
-      {activeAccountMeta && !activeAccountMeta.configured && (
-        <div className="empty-state" style={{ marginBottom: 24, borderColor: "var(--warn)" }}>
-          {activeAccountMeta.name}'s Walmart API credentials haven't been added to Vercel yet. Add
-          them as environment variables, then refresh.
-        </div>
-      )}
-
-      {data?.costSource?.error && !loading && (
-        <div className="empty-state" style={{ marginBottom: 24, borderColor: "var(--bad, #e5484d)" }}>
-          Item costs couldn't be loaded from the Overage dashboard, so no item costs are applied and
-          profit below is overstated: {data.costSource.error}
-        </div>
-      )}
-      {data?.costSource?.lookupErrorCount > 0 && !loading && (
-        <div className="empty-state" style={{ marginBottom: 24, borderColor: "var(--warn)" }}>
-          {data.costSource.lookupErrorCount} item lookup(s) against Walmart failed this load, so some sales may
-          show no cost until the next refresh. ({data.costSource.lookupErrors[0]})
-        </div>
-      )}
-
-      {coverage && !loading && coverage.unmatchedLines > 0 && (
-        <div className="empty-state" style={{ marginBottom: 24, borderColor: "var(--bad, #e5484d)" }}>
-          Cost data only covers {pct(coveragePct)} of revenue in this range ({coverage.unmatchedLines} of{" "}
-          {coverage.totalLines} order line items have no matching cost - {fmt(coverage.unmatchedRevenue)} in
-          unmatched revenue). These items aren't on {activeAccountMeta?.name}'s Profit Analysis sheet, so they carry no
-          cost and profit below is overstated until they're added there.
-          {coverage.topUnmatchedSkus?.length > 0 && (
-            <div style={{ marginTop: 8, fontSize: "0.85em" }}>
-              Top unmatched items:{" "}
-              {coverage.topUnmatchedSkus
-                .slice(0, 5)
-                .map((s) => `${s.title || s.sku} (${fmt(s.revenue)})`)
-                .join(", ")}
-            </div>
-          )}
-        </div>
-      )}
-
-      {totals && (
-        <div className="cards">
-          <div className="card">
-            <div className="label">Orders Revenue</div>
-            <div className="value">{fmt(totals.ordersRev)}</div>
-          </div>
-          <div className="card">
-            <div className="label">Incentives</div>
-            <div className="value">{fmt(totals.incentive)}</div>
-          </div>
-          <div className="card">
-            <div className="label">Walmart Total</div>
-            <div className="value">{fmt(totals.walmartTotal)}</div>
-          </div>
-          <div className="card">
-            <div className="label">Walmart Fees</div>
-            <div className={`value ${totals.fees < 0 ? "bad" : "good"}`}>{fmt(totals.fees)}</div>
-          </div>
-          <div className="card">
-            <div className="label">Net After Fees</div>
-            <div className="value">{fmt(totals.netAfterFees)}</div>
-          </div>
-          <div className="card">
-            <div className="label">Item Cost (COGS)</div>
-            <div className="value">{fmt(totals.itemCost)}</div>
-          </div>
-          <div className="card">
-            <div className="label">Net Profit</div>
-            <div className={`value ${totals.profit < 0 ? "bad" : "good"}`}>{fmt(totals.profit)}</div>
-          </div>
-          <div className="card">
-            <div className="label">Margin</div>
-            <div className={`value ${(totalMarginPct ?? 0) < 0 ? "bad" : "good"}`}>
-              {totalMarginPct !== null ? pct(totalMarginPct) : "-"}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {data?.feeCostBreakdown && (
-        <div style={{ marginTop: 16 }}>
-          <div className="section-title">
-            Fee &amp; Cost Breakdown
-            <span className="meta-note">from Walmart's settled transactions - matches Sellerboard's categories</span>
-          </div>
-          <div
-            style={{
-              background: "var(--panel)",
-              border: "1px solid var(--border)",
-              borderRadius: 8,
-              padding: "4px 0",
-            }}
-          >
-            {[
-              { key: "shippingCosts", title: "Shipping costs", expanded: shippingExpanded, setExpanded: setShippingExpanded },
-              { key: "fees", title: "Fees", expanded: feesExpanded, setExpanded: setFeesExpanded },
-            ].map(({ key, title, expanded, setExpanded }) => {
-              const section = data.feeCostBreakdown[key];
-              if (!section) return null;
-              return (
-                <div key={key} style={{ borderBottom: "1px solid var(--border)" }}>
-                  <div
-                    onClick={() => setExpanded(!expanded)}
-                    style={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                      padding: "10px 14px",
-                      cursor: "pointer",
-                      fontWeight: 600,
-                    }}
-                  >
-                    <span>
-                      <span style={{ display: "inline-block", width: 14, color: "var(--text-dim)" }}>
-                        {expanded ? "\u25BE" : "\u25B8"}
-                      </span>
-                      {title}
-                    </span>
-                    <span className={section.total < 0 ? "bad" : "good"}>{fmt(section.total)}</span>
-                  </div>
-                  {expanded &&
-                    section.items.map((item) => (
-                      <div
-                        key={item.label}
-                        style={{
-                          display: "flex",
-                          justifyContent: "space-between",
-                          padding: "6px 14px 6px 34px",
-                          fontSize: 13,
-                          color: "var(--text-dim)",
-                        }}
-                      >
-                        <span>{item.label}</span>
-                        <span className={item.total < 0 ? "bad" : "good"}>{fmt(item.total)}</span>
-                      </div>
-                    ))}
-                  {expanded && !section.items.length && (
-                    <div style={{ padding: "6px 14px 10px 34px", fontSize: 13, color: "var(--text-dim)" }}>
-                      No transactions in this category for the selected range.
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                padding: "10px 14px",
-                fontWeight: 600,
-              }}
-            >
-              <span>Item Cost (COGS)</span>
-              <span title="From the client's Avg cost in the Overage dashboard, not Walmart's settlement data - shown here for comparison, not part of the total above">
-                {fmt(totals?.itemCost)}
-              </span>
-            </div>
-          </div>
-        </div>
-      )}
-
-      <div className="section-title">Daily breakdown</div>
-      <div className="table-scroll">
-        <table>
-          <thead>
-            <tr>
-              <th>Date</th>
-              <th>Orders Rev</th>
-              <th>Incentive</th>
-              <th>Walmart Total</th>
-              <th>Fees</th>
-              <th>Net After Fees</th>
-              <th>Item Cost</th>
-              <th>Profit</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data?.daily?.map((d) => (
-              <tr key={d.date} className={d.feesPending ? "pending-row" : ""}>
-                <td>{d.date}</td>
-                <td>{fmt(d.ordersRev)}</td>
-                <td>{fmt(d.incentive)}</td>
-                <td>{fmt(d.walmartTotal)}</td>
-                <td className={d.fees < 0 ? "bad" : ""}>
-                  {fmt(d.fees)}
-                  {d.feesPending && <span title="Estimated from historical trends - not yet settled by Walmart">*</span>}
-                </td>
-                <td>{fmt(d.netAfterFees)}</td>
-                <td>{fmt(d.itemCost)}</td>
-                <td className={d.profit < 0 ? "bad" : ""}>
-                  {fmt(d.profit)}
-                  {d.feesPending && <span title="Provisional - based on estimated fees, not yet settled">*</span>}
-                </td>
-              </tr>
-            ))}
-            {!data?.daily?.length && (
-              <tr>
-                <td colSpan={8} style={{ textAlign: "center", color: "var(--text-dim)" }}>
-                  {loading ? "Loading..." : "No data for this range."}
-                </td>
-              </tr>
-            )}
-            {data?.daily?.some((d) => d.feesPending) && (
-              <tr>
-                <td colSpan={8} style={{ textAlign: "center", color: "var(--text-dim)", fontSize: "0.85em" }}>
-                  * Fees not yet published by Walmart for this day - shown values are estimated from historical per-SKU/price
-                  trends and will be replaced once settled.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-
-      <div className="section-title">
-        Order-by-order
-        <span className="meta-note">
-          ({filteredOrderLevel?.length || 0}{orderSearchNormalized ? ` of ${data?.orderLevel?.length || 0}` : ""} orders)
-        </span>
-      </div>
-      <div className="controls" style={{ marginBottom: 10 }}>
-        <input
-          type="text"
-          placeholder="Search by Order ID, item name, SKU, or amount (e.g. 45.20)"
-          value={orderSearch}
-          onChange={(e) => setOrderSearch(e.target.value)}
-          style={{
-            flex: "1 1 320px",
-            background: "var(--panel)",
-            border: "1px solid var(--border)",
-            color: "var(--text)",
-            padding: "8px 10px",
-            borderRadius: 6,
-            fontSize: 13,
-          }}
-        />
-        {orderSearch && (
-          <button className="secondary" onClick={() => setOrderSearch("")}>
-            Clear
-          </button>
-        )}
-      </div>
-      <div className="table-scroll">
-        <table>
-          <thead>
-            <tr>
-              <th>Order ID</th>
-              <th>Item</th>
-              <th>SKU</th>
-              <th>Date</th>
-              <th>Orders Rev</th>
-              <th>Incentive</th>
-              <th>Walmart Total</th>
-              <th>Fees</th>
-              <th>Net After Fees</th>
-              <th>Item Cost</th>
-              <th>Profit</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filteredOrderLevel?.slice(0, 300).map((o) => (
-              <tr key={o.orderId} className={o.feesPending ? "pending-row" : ""}>
-                <td>{o.orderId}</td>
-                <td
-                  style={{ maxWidth: 260, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}
-                  title={o.items?.map((it) => `${it.quantity > 1 ? `${it.quantity}x ` : ""}${it.title || it.sku || "(unknown item)"} @ ${fmt(it.unitPrice)}`).join("\n") || ""}
-                >
-                  {o.itemTitle || <span className="meta-note">(no line items)</span>}
-                </td>
-                <td
-                  style={{ maxWidth: 160, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}
-                  title={o.items?.map((it) => it.sku || "(no SKU)").join("\n") || ""}
-                >
-                  {o.itemSku || <span className="meta-note">-</span>}
-                </td>
-                <td>{o.date || "-"}</td>
-                <td>{fmt(o.walmartOrdersRev)}</td>
-                <td>{fmt(o.incentive)}</td>
-                <td>{fmt(o.walmartTotal)}</td>
-                <td className={o.fees < 0 ? "bad" : ""}>
-                  {fmt(o.fees)}
-                  {o.feesPending && <span title="Estimated from historical trends - not yet settled by Walmart">*</span>}
-                </td>
-                <td>{fmt(o.netAfterFees)}</td>
-                <td>
-                  {fmt(o.itemCost)}
-                  {!o.costMatched && o.unmatchedLineItems > 0 && (
-                    <span className="meta-note" style={{ marginLeft: 4 }}>
-                      (partial)
-                    </span>
-                  )}
-                  {o.costBasis === "latest" && (
-                    <span
-                      className="meta-note"
-                      style={{ marginLeft: 4 }}
-                      title="Priced at the latest order tab's cost rather than the Avg cost"
-                    >
-                      (latest)
-                    </span>
-                  )}
-                </td>
-                <td className={o.profit < 0 ? "bad" : ""}>
-                  {fmt(o.profit)}
-                  {o.feesPending && <span title="Provisional - based on estimated fees, not yet settled">*</span>}
-                </td>
-              </tr>
-            ))}
-            {!filteredOrderLevel?.length && (
-              <tr>
-                <td colSpan={11} style={{ textAlign: "center", color: "var(--text-dim)" }}>
-                  {loading
-                    ? "Loading..."
-                    : orderSearchNormalized
-                    ? `No orders match "${orderSearch}".`
-                    : "No orders for this range."}
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-        {filteredOrderLevel?.length > 300 && (
-          <p className="meta-note" style={{ marginTop: 8 }}>
-            Showing first 300 of {filteredOrderLevel.length} orders. Narrow the date range or search to see fewer at once.
           </p>
         )}
-      </div>
-    </div>
+
+        {data?.settledThroughDate !== undefined && (
+          <div className="notice info">
+            Walmart publishes fee and commission data about every 2 weeks.
+            {data?.settledThroughDate
+              ? ` Fees are settled through ${data.settledThroughDate}. Rows marked * are after that, so their fees and
+              incentives are estimated from each SKU's recent settlements until Walmart's real numbers post.`
+              : " Rows marked * have fees that aren't published yet, so the fees and incentives shown are estimates, not final."}
+          </div>
+        )}
+
+        {error && <div className="notice error">{error}</div>}
+
+        {activeAccountMeta && !activeAccountMeta.configured && (
+          <div className="notice">
+            {activeAccountMeta.name}'s Walmart API credentials haven't been added to Vercel yet. Add
+            them as environment variables, then refresh.
+          </div>
+        )}
+
+        {data?.costSource?.error && !loading && (
+          <div className="notice error">
+            Item costs couldn't be loaded from the Overage dashboard, so no item costs are applied and
+            profit below is overstated: {data.costSource.error}
+          </div>
+        )}
+        {data?.costSource?.lookupErrorCount > 0 && !loading && (
+          <div className="notice">
+            {data.costSource.lookupErrorCount} item lookup(s) against Walmart failed this load, so some sales may
+            show no cost until the next refresh. ({data.costSource.lookupErrors[0]})
+          </div>
+        )}
+
+        {coverage && !loading && coverage.unmatchedLines > 0 && (
+          <div className="notice error">
+            Cost data only covers {pct(coveragePct)} of revenue in this range ({coverage.unmatchedLines} of{" "}
+            {coverage.totalLines} order line items have no matching cost - {fmt(coverage.unmatchedRevenue)} in
+            unmatched revenue). These items aren't on {activeAccountMeta?.name}'s Profit Analysis sheet, so they carry no
+            cost and profit below is overstated until they're added there.
+            {coverage.topUnmatchedSkus?.length > 0 && (
+              <div style={{ marginTop: 8, fontSize: 13 }}>
+                Top unmatched items:{" "}
+                {coverage.topUnmatchedSkus
+                  .slice(0, 5)
+                  .map((s) => `${s.title || s.sku} (${fmt(s.revenue)})`)
+                  .join(", ")}
+              </div>
+            )}
+          </div>
+        )}
+
+        {totals && (
+          <div className="kpis compact">
+            <div className="kpi">
+              <div className="kpi-label">Orders revenue</div>
+              <div className="kpi-value">{fmt(totals.ordersRev)}</div>
+            </div>
+            <div className="kpi">
+              <div className="kpi-label">Incentives</div>
+              <div className="kpi-value">{fmt(totals.incentive)}</div>
+            </div>
+            <div className="kpi">
+              <div className="kpi-label">Walmart total</div>
+              <div className="kpi-value">{fmt(totals.walmartTotal)}</div>
+            </div>
+            <div className="kpi">
+              <div className="kpi-label">Walmart fees</div>
+              <div className={`kpi-value ${totals.fees < 0 ? "bad" : ""}`}>{fmt(totals.fees)}</div>
+            </div>
+            <div className="kpi">
+              <div className="kpi-label">Net after fees</div>
+              <div className="kpi-value">{fmt(totals.netAfterFees)}</div>
+            </div>
+            <div className="kpi">
+              <div className="kpi-label">Item cost (COGS)</div>
+              <div className="kpi-value">{fmt(totals.itemCost)}</div>
+            </div>
+            <div className="kpi hero">
+              <div className="kpi-label">Net profit</div>
+              <div className={`kpi-value ${totals.profit < 0 ? "bad" : "good"}`}>{fmt(totals.profit)}</div>
+            </div>
+            <div className="kpi">
+              <div className="kpi-label">Margin</div>
+              <div className={`kpi-value ${(totalMarginPct ?? 0) < 0 ? "bad" : ""}`}>
+                {totalMarginPct !== null ? pct(totalMarginPct) : "-"}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {data?.feeCostBreakdown && (
+          <div className="card" style={{ padding: 0 }}>
+            <div className="section-head" style={{ padding: "18px 20px 0", marginBottom: 6 }}>
+              <h2>Fee &amp; cost breakdown</h2>
+              <span className="meta-note">From Walmart's settled transactions, in Sellerboard's categories</span>
+            </div>
+            <div className="breakdown">
+              {[
+                { key: "shippingCosts", title: "Shipping costs", expanded: shippingExpanded, setExpanded: setShippingExpanded },
+                { key: "fees", title: "Fees", expanded: feesExpanded, setExpanded: setFeesExpanded },
+              ].map(({ key, title, expanded, setExpanded }) => {
+                const section = data.feeCostBreakdown[key];
+                if (!section) return null;
+                return (
+                  <div key={key} className="bd-group">
+                    <button className="bd-head" onClick={() => setExpanded(!expanded)} aria-expanded={expanded}>
+                      <span>
+                        <span className="bd-caret">{expanded ? "▾" : "▸"}</span>
+                        {title}
+                      </span>
+                      <span className={`amount ${section.total < 0 ? "bad" : "good"}`}>{fmt(section.total)}</span>
+                    </button>
+                    {expanded &&
+                      section.items.map((item) => (
+                        <div key={item.label} className="bd-line">
+                          <span>{item.label}</span>
+                          <span className={`amount ${item.total < 0 ? "bad" : "good"}`}>{fmt(item.total)}</span>
+                        </div>
+                      ))}
+                    {expanded && !section.items.length && (
+                      <div className="bd-line meta-note">No transactions in this category for the selected range.</div>
+                    )}
+                  </div>
+                );
+              })}
+              <div className="bd-foot">
+                <span>Item cost (COGS)</span>
+                <span
+                  className="amount"
+                  title="From the client's Avg cost in the Overage dashboard, not Walmart's settlement data - shown here for comparison, not part of the total above"
+                >
+                  {fmt(totals?.itemCost)}
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
+      </section>
+
+      <section id="daily" className="gsection">
+        <div className="page-head">
+          <h1>Daily breakdown</h1>
+          <span className="meta-note">{startDate} to {endDate}</span>
+        </div>
+        <div className="card table-card">
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Orders rev</th>
+                  <th>Incentive</th>
+                  <th>Walmart total</th>
+                  <th>Fees</th>
+                  <th>Net after fees</th>
+                  <th>Item cost</th>
+                  <th>Profit</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data?.daily?.map((d) => (
+                  <tr key={d.date} className={d.feesPending ? "pending-row" : ""}>
+                    <td>{d.date}</td>
+                    <td>{fmt(d.ordersRev)}</td>
+                    <td>{fmt(d.incentive)}</td>
+                    <td>{fmt(d.walmartTotal)}</td>
+                    <td className={d.fees < 0 ? "bad" : ""}>
+                      {fmt(d.fees)}
+                      {d.feesPending && <span title="Estimated from historical trends - not yet settled by Walmart">*</span>}
+                    </td>
+                    <td>{fmt(d.netAfterFees)}</td>
+                    <td>{fmt(d.itemCost)}</td>
+                    <td className={d.profit < 0 ? "bad" : "strong"}>
+                      {fmt(d.profit)}
+                      {d.feesPending && <span title="Provisional - based on estimated fees, not yet settled">*</span>}
+                    </td>
+                  </tr>
+                ))}
+                {!data?.daily?.length && (
+                  <tr>
+                    <td colSpan={8} className="empty">
+                      {loading ? "Loading..." : "No data for this range."}
+                    </td>
+                  </tr>
+                )}
+                {data?.daily?.some((d) => d.feesPending) && (
+                  <tr>
+                    <td colSpan={8} className="note">
+                      * Walmart hasn't published fees for this day yet. Values are estimated from past per-SKU and price
+                      trends and will be replaced once settled.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="orders" className="gsection">
+        <div className="page-head">
+          <h1>Orders</h1>
+          <span className="meta-note">
+            {filteredOrderLevel?.length || 0}
+            {orderSearchNormalized ? ` of ${data?.orderLevel?.length || 0}` : ""} orders
+          </span>
+        </div>
+        <div className="controls">
+          <input
+            type="text"
+            className="search"
+            placeholder="Search by order ID, item name, SKU, or amount (e.g. 45.20)"
+            value={orderSearch}
+            onChange={(e) => setOrderSearch(e.target.value)}
+          />
+          {orderSearch && (
+            <button className="btn-ghost" onClick={() => setOrderSearch("")}>
+              Clear
+            </button>
+          )}
+        </div>
+        <div className="card table-card">
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Order ID</th>
+                  <th className="left">Item</th>
+                  <th className="left">SKU</th>
+                  <th className="left">Date</th>
+                  <th>Orders rev</th>
+                  <th>Incentive</th>
+                  <th>Walmart total</th>
+                  <th>Fees</th>
+                  <th>Net after fees</th>
+                  <th>Item cost</th>
+                  <th>Profit</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredOrderLevel?.slice(0, 300).map((o) => (
+                  <tr key={o.orderId} className={o.feesPending ? "pending-row" : ""}>
+                    <td>{o.orderId}</td>
+                    <td
+                      className="left"
+                      style={{ maxWidth: 260, overflow: "hidden", textOverflow: "ellipsis" }}
+                      title={o.items?.map((it) => `${it.quantity > 1 ? `${it.quantity}x ` : ""}${it.title || it.sku || "(unknown item)"} @ ${fmt(it.unitPrice)}`).join("\n") || ""}
+                    >
+                      {o.itemTitle || <span className="meta-note">(no line items)</span>}
+                    </td>
+                    <td
+                      className="left"
+                      style={{ maxWidth: 160, overflow: "hidden", textOverflow: "ellipsis" }}
+                      title={o.items?.map((it) => it.sku || "(no SKU)").join("\n") || ""}
+                    >
+                      {o.itemSku || <span className="meta-note">-</span>}
+                    </td>
+                    <td className="left">{o.date || "-"}</td>
+                    <td>{fmt(o.walmartOrdersRev)}</td>
+                    <td>{fmt(o.incentive)}</td>
+                    <td>{fmt(o.walmartTotal)}</td>
+                    <td className={o.fees < 0 ? "bad" : ""}>
+                      {fmt(o.fees)}
+                      {o.feesPending && <span title="Estimated from historical trends - not yet settled by Walmart">*</span>}
+                    </td>
+                    <td>{fmt(o.netAfterFees)}</td>
+                    <td>
+                      {fmt(o.itemCost)}
+                      {!o.costMatched && o.unmatchedLineItems > 0 && (
+                        <span className="meta-note" style={{ marginLeft: 4 }}>
+                          (partial)
+                        </span>
+                      )}
+                      {o.costBasis === "latest" && (
+                        <span
+                          className="meta-note"
+                          style={{ marginLeft: 4 }}
+                          title="Priced at the latest order tab's cost rather than the Avg cost"
+                        >
+                          (latest)
+                        </span>
+                      )}
+                    </td>
+                    <td className={o.profit < 0 ? "bad" : ""}>
+                      {fmt(o.profit)}
+                      {o.feesPending && <span title="Provisional - based on estimated fees, not yet settled">*</span>}
+                    </td>
+                  </tr>
+                ))}
+                {!filteredOrderLevel?.length && (
+                  <tr>
+                    <td colSpan={11} className="empty">
+                      {loading
+                        ? "Loading..."
+                        : orderSearchNormalized
+                        ? `No orders match "${orderSearch}".`
+                        : "No orders for this range."}
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+        {filteredOrderLevel?.length > 300 && (
+          <p className="meta-note" style={{ margin: 0 }}>
+            Showing the first 300 of {filteredOrderLevel.length} orders. Narrow the date range or search to see fewer.
+          </p>
+        )}
+      </section>
+    </>
   );
 }
