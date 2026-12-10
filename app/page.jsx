@@ -665,6 +665,7 @@ export default function Dashboard() {
                   <th className="left">SKU</th>
                   <th className="left">Item</th>
                   <th>Shipments</th>
+                  <th className="left">Shipment IDs</th>
                   <th>Units shipped</th>
                   <th>Units received</th>
                   <th>Damaged</th>
@@ -678,6 +679,9 @@ export default function Dashboard() {
                       {r.itemDesc || "-"}
                     </td>
                     <td>{r.ids.size}</td>
+                    <td className="left" style={{ maxWidth: 320, whiteSpace: "normal", wordBreak: "break-word" }}>
+                      {[...r.ids].filter(Boolean).join(", ")}
+                    </td>
                     <td>{r.shipped}</td>
                     <td>{r.received}</td>
                     <td className={r.damaged ? "bad" : ""}>{r.damaged}</td>
@@ -688,6 +692,7 @@ export default function Dashboard() {
                     <td className="left"><strong>Total</strong></td>
                     <td className="left">{shipBySku.length} SKUs</td>
                     <td>{new Set(shipLines.map((l) => l.shipmentId)).size}</td>
+                    <td className="left"></td>
                     <td><strong>{shipTotals.shipped}</strong></td>
                     <td><strong>{shipTotals.received}</strong></td>
                     <td>{shipTotals.damaged}</td>
@@ -695,7 +700,7 @@ export default function Dashboard() {
                 )}
                 {!shipBySku.length && (
                   <tr>
-                    <td colSpan={6} className="empty">
+                    <td colSpan={7} className="empty">
                       {shipLoading ? "Loading..." : shipQ ? `No shipment lines match "${shipSearch}".` : "No inbound shipments."}
                     </td>
                   </tr>
