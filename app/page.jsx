@@ -650,9 +650,11 @@ export default function Dashboard() {
           )}
         </div>
         {shipError && <p className="bad">Couldn't load shipments: {shipError}</p>}
-        {shipData?.itemErrors?.length > 0 && (
+        {shipData && !shipData.complete && (
           <p className="meta-note">
-            Item lines missing for {shipData.itemErrors.length} shipment(s): Walmart returned an error for them.
+            Item lines still missing for {(shipData.itemErrors?.length || 0) + (shipData.pendingShipments?.length || 0)} of{" "}
+            {shipData.shipmentCount} shipments (Walmart limits how fast these load). Totals below are incomplete; reload
+            the page in a minute to load the rest.
           </p>
         )}
         <div className="card table-card">

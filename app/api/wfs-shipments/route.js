@@ -35,7 +35,7 @@ export async function GET(request) {
     }
 
     const shipments = await getInboundShipments(accountId);
-    const { mode, items, errors } = await getInboundShipmentItems(accountId, shipments);
+    const { mode, items, errors, pending, fromCache } = await getInboundShipmentItems(accountId, shipments);
     const byShipment = new Map(shipments.map((s) => [s.shipmentId, s]));
 
     const qNorm = normalize(q);
@@ -97,6 +97,9 @@ export async function GET(request) {
         bySku,
         lines,
         itemErrors: errors,
+        pendingShipments: pending,
+        shipmentsFromCache: fromCache,
+        complete: errors.length === 0 && pending.length === 0,
       },
       { headers: CORS_HEADERS }
     );
