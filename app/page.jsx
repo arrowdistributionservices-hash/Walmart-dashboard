@@ -38,6 +38,11 @@ export default function Dashboard() {
 
 
   const [orderSearch, setOrderSearch] = useState("");
+
+  const [shipData, setShipData] = useState(null); // /api/wfs-shipments response
+  const [shipLoading, setShipLoading] = useState(false);
+  const [shipError, setShipError] = useState(null);
+  const [shipSearch, setShipSearch] = useState("");
   const [shippingExpanded, setShippingExpanded] = useState(true);
   const [feesExpanded, setFeesExpanded] = useState(true);
 
@@ -97,6 +102,30 @@ export default function Dashboard() {
     loadAllData();
   }, [loadAllData]);
 
+  // WFS inbound shipments are all-time, so they reload on account change only.
+  useEffect(() => {
+    if (!activeAccount) return;
+    let cancelled = false;
+    (async () => {
+      setShipLoading(true);
+      setShipError(null);
+      setShipData(null);
+      try {
+        const res = await fetch(`/api/wfs-shipments?account=${activeAccount}`, { cache: "no-store" });
+        const json = await res.json();
+        if (!res.ok || json.error) throw new Error(json.error || "Failed to load shipments");
+        if (!cancelled) setShipData(json);
+      } catch (err) {
+        if (!cancelled) setShipError(err.message);
+      } finally {
+        if (!cancelled) setShipLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeAccount]);
+
   const totals = data?.totals;
   const totalMarginPct = totals && totals.netAfterFees !== 0 ? (totals.profit / totals.netAfterFees) * 100 : null;
 
@@ -122,6 +151,32 @@ export default function Dashboard() {
         });
       });
 
+  const shipQ = shipSearch.trim().toLowerCase();
+  const shipQDigits = /^\d+$/.test(shipQ) ? shipQ.replace(/^0+/, "") : null;
+  const shipLineMatches = (l) =>
+    !shipQ ||
+    (l.sku &&
+      (shipQDigits && /^\d+$/.test(l.sku) ? l.sku.replace(/^0+/, "") === shipQDigits : l.sku.toLowerCase().includes(shipQ))) ||
+    (l.itemDesc && l.itemDesc.toLowerCase().includes(shipQ)) ||
+    (l.shipmentId && String(l.shipmentId).toLowerCase().includes(shipQ));
+  const shipLines = shipData?.lines?.filter(shipLineMatches) || [];
+  const shipBySku = Object.values(
+    shipLines.reduce((acc, l) => {
+      const k = l.sku || "(no SKU)";
+      const r = (acc[k] ||= { sku: k, itemDesc: l.itemDesc, shipped: 0, received: 0, damaged: 0, ids: new Set() });
+      r.shipped += l.itemQty;
+      r.received += l.receivedQty;
+      r.damaged += l.damagedQty;
+      r.ids.add(l.shipmentId);
+      if (!r.itemDesc) r.itemDesc = l.itemDesc;
+      return acc;
+    }, {})
+  ).sort((a, b) => b.shipped - a.shipped);
+  const shipTotals = shipLines.reduce(
+    (a, l) => ({ shipped: a.shipped + l.itemQty, received: a.received + l.receivedQty, damaged: a.damaged + l.damagedQty }),
+    { shipped: 0, received: 0, damaged: 0 }
+  );
+
   const grandMarginPct =
     allData && allData.grandTotals.walmartTotal ? (allData.grandTotals.profit / allData.grandTotals.walmartTotal) * 100 : null;
 
@@ -139,6 +194,7 @@ export default function Dashboard() {
             <a href="#detail">Account detail</a>
             <a href="#daily">Daily</a>
             <a href="#orders">Orders</a>
+            <a href="#shipments">Shipments</a>
           </nav>
           <div className="gnav-status">
             {data?.settledThroughDate && <span>Fees settled through {data.settledThroughDate}</span>}
@@ -565,6 +621,120 @@ export default function Dashboard() {
           <p className="meta-note" style={{ margin: 0 }}>
             Showing the first 300 of {filteredOrderLevel.length} orders. Narrow the date range or search to see fewer.
           </p>
+        )}
+      </section>
+
+      <section id="shipments" className="gsection">
+        <div className="page-head">
+          <h1>WFS inbound shipments</h1>
+          <span className="meta-note">
+            {shipData
+              ? `${shipData.shipmentCount} shipments, all time${shipQ ? `; ${new Set(shipLines.map((l) => l.shipmentId)).size} contain a match` : ""}`
+              : shipLoading
+              ? "Loading..."
+              : ""}
+          </span>
+        </div>
+        <div className="controls">
+          <input
+            type="text"
+            className="search"
+            placeholder="Search by SKU / UPC, item name, or shipment ID"
+            value={shipSearch}
+            onChange={(e) => setShipSearch(e.target.value)}
+          />
+          {shipSearch && (
+            <button className="btn-ghost" onClick={() => setShipSearch("")}>
+              Clear
+            </button>
+          )}
+        </div>
+        {shipError && <p className="bad">Couldn't load shipments: {shipError}</p>}
+        {shipData?.itemErrors?.length > 0 && (
+          <p className="meta-note">
+            Item lines missing for {shipData.itemErrors.length} shipment(s): Walmart returned an error for them.
+          </p>
+        )}
+        <div className="card table-card">
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th className="left">SKU</th>
+                  <th className="left">Item</th>
+                  <th>Shipments</th>
+                  <th>Units shipped</th>
+                  <th>Units received</th>
+                  <th>Damaged</th>
+                </tr>
+              </thead>
+              <tbody>
+                {shipBySku.slice(0, 300).map((r) => (
+                  <tr key={r.sku}>
+                    <td className="left">{r.sku}</td>
+                    <td className="left" style={{ maxWidth: 360, overflow: "hidden", textOverflow: "ellipsis" }} title={r.itemDesc || ""}>
+                      {r.itemDesc || "-"}
+                    </td>
+                    <td>{r.ids.size}</td>
+                    <td>{r.shipped}</td>
+                    <td>{r.received}</td>
+                    <td className={r.damaged ? "bad" : ""}>{r.damaged}</td>
+                  </tr>
+                ))}
+                {shipBySku.length > 0 && (
+                  <tr>
+                    <td className="left"><strong>Total</strong></td>
+                    <td className="left">{shipBySku.length} SKUs</td>
+                    <td>{new Set(shipLines.map((l) => l.shipmentId)).size}</td>
+                    <td><strong>{shipTotals.shipped}</strong></td>
+                    <td><strong>{shipTotals.received}</strong></td>
+                    <td>{shipTotals.damaged}</td>
+                  </tr>
+                )}
+                {!shipBySku.length && (
+                  <tr>
+                    <td colSpan={6} className="empty">
+                      {shipLoading ? "Loading..." : shipQ ? `No shipment lines match "${shipSearch}".` : "No inbound shipments."}
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+        {shipQ && shipLines.length > 0 && (
+          <div className="card table-card">
+            <div className="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th className="left">Shipment ID</th>
+                    <th className="left">Created</th>
+                    <th className="left">Status</th>
+                    <th className="left">FC</th>
+                    <th className="left">SKU</th>
+                    <th>Shipped</th>
+                    <th>Received</th>
+                    <th>Damaged</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {shipLines.slice(0, 300).map((l, i) => (
+                    <tr key={`${l.shipmentId}-${l.sku}-${i}`}>
+                      <td className="left">{l.shipmentId}</td>
+                      <td className="left">{l.createdDate ? String(l.createdDate).slice(0, 10) : "-"}</td>
+                      <td className="left">{l.status || "-"}</td>
+                      <td className="left">{l.fcName || "-"}</td>
+                      <td className="left">{l.sku}</td>
+                      <td>{l.itemQty}</td>
+                      <td>{l.receivedQty}</td>
+                      <td className={l.damagedQty ? "bad" : ""}>{l.damagedQty}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
         )}
       </section>
     </>
