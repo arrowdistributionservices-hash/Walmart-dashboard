@@ -679,8 +679,10 @@ export default function Dashboard() {
                       {r.itemDesc || "-"}
                     </td>
                     <td>{r.ids.size}</td>
-                    <td className="left" style={{ maxWidth: 320, whiteSpace: "normal", wordBreak: "break-word" }}>
-                      {[...r.ids].filter(Boolean).join(", ")}
+                    <td className="left" style={{ whiteSpace: "nowrap" }}>
+                      {[...r.ids].filter(Boolean).map((id) => (
+                        <div key={id}>{id}</div>
+                      ))}
                     </td>
                     <td>{r.shipped}</td>
                     <td>{r.received}</td>
