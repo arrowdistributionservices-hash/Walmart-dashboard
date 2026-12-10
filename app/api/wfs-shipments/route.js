@@ -97,6 +97,7 @@ export async function GET(request) {
         bySku,
         lines,
         itemErrors: errors,
+        shipments,
         pendingShipments: pending,
         shipmentsFromCache: fromCache,
         complete: errors.length === 0 && pending.length === 0,
