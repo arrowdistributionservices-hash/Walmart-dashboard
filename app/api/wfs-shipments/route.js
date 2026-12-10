@@ -34,7 +34,7 @@ export async function GET(request) {
       );
     }
 
-    const shipments = await getInboundShipments(accountId);
+    const shipments = await getInboundShipments(accountId, { since: searchParams.get("since") || "2025-01-01" });
     const { mode, items, errors, pending, fromCache } = await getInboundShipmentItems(accountId, shipments);
     const byShipment = new Map(shipments.map((s) => [s.shipmentId, s]));
 
