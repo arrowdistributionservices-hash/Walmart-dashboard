@@ -389,6 +389,9 @@ export default function Dashboard() {
             <div className="kpi">
               <div className="kpi-label">Item cost (COGS)</div>
               <div className="kpi-value">{fmt(totals.itemCost)}</div>
+              {totals.returnedItemCost > 0 && (
+                <div className="kpi-sub">after {fmt(totals.returnedItemCost)} of returned items</div>
+              )}
             </div>
             <div className="kpi hero">
               <div className="kpi-label">Net profit</div>
@@ -446,6 +449,14 @@ export default function Dashboard() {
                 >
                   {fmt(totals?.itemCost)}
                 </span>
+              </div>
+              <div className="bd-line">
+                <span>Cost of goods sold</span>
+                <span className="amount">{fmt(totals?.cogsSold)}</span>
+              </div>
+              <div className="bd-line">
+                <span title="Cost of refunded units, credited back because they return to inventory">Value of returned items</span>
+                <span className="amount good">-{fmt(totals?.returnedItemCost)}</span>
               </div>
             </div>
           </div>
